@@ -1,2 +1,5 @@
+fastapi
+uvicorn
 groq
 python-dotenv
+hindsight-client
