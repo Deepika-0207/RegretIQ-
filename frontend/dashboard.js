@@ -14,11 +14,12 @@
    }
    ===================================================== */
 
-const API_URL = "http://localhost:5000";
+
+const API_URL = "http://127.0.0.1:8000";
 
 // While building, show sample data if the backend is off.
 // Set to false for the final demo so nothing misleading appears.
-const USE_SAMPLE_WHEN_OFFLINE = true;
+const USE_SAMPLE_WHEN_OFFLINE = false;
 
 const sampleDecisions = [
   {
@@ -187,46 +188,41 @@ function clearDashboard() {
 
 /* ---------- Backend connection ---------- */
 
+
 async function loadDecisions() {
-  const message = document.getElementById("message");
-  const historyMessage = document.getElementById("history-message");
+    const message = document.getElementById("message");
 
-  try {
-    const response = await fetch(API_URL + "/decisions");
-    if (!response.ok) throw new Error("Bad response: " + response.status);
+    try {
+        message.textContent = "Loading decisions...";
+        message.classList.remove("hidden");
 
-    const data = await response.json();
+        const response = await fetch(`${API_URL}/decisions`);
 
-    // Empty list: friendly message
-    if (!Array.isArray(data) || data.length === 0) {
-      clearDashboard();
-      updateStats([]);
-      const text = "No decisions yet. Click New Decision to start!";
-      showMessage(message, text, false);
-      showMessage(historyMessage, text, false);
-      return;
+        if (!response.ok) {
+            throw new Error("Failed to fetch decisions.");
+        }
+
+        const data = await response.json();
+
+        if (!data.success) {
+            throw new Error("Backend could not load decisions.");
+        }
+
+        const decisions = data.decisions || [];
+
+        showDecisions(decisions);
+
+        if (decisions.length === 0) {
+            message.textContent = "No decisions yet. Analyse your first business decision!";
+        } else {
+            message.classList.add("hidden");
+        }
+
+    } catch (error) {
+        console.error("Dashboard error:", error);
+        message.textContent = "Unable to connect to the backend.";
+        message.classList.remove("hidden");
     }
-
-    // Real data
-    hideMessage(message);
-    hideMessage(historyMessage);
-    showDecisions(data);
-
-  } catch (error) {
-    console.error("Could not load decisions:", error);
-
-    if (USE_SAMPLE_WHEN_OFFLINE) {
-      const text = "Can't reach the server. Showing sample data.";
-      showDecisions(sampleDecisions);
-      showMessage(message, text, true);
-      showMessage(historyMessage, text, true);
-    } else {
-      const text = "Can't reach the server. Please try again later.";
-      clearDashboard();
-      showMessage(message, text, true);
-      showMessage(historyMessage, text, true);
-    }
-  }
 }
 
 /* ---------- Navigation ---------- */

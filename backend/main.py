@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import Optional, Any
-
+from fastapi.middleware.cors import CORSMiddleware
 # Import Person 4's database functions
 from backend.database import (
     save_decision,
@@ -22,7 +22,18 @@ from backend.ai_analysis import analyze_decision
 
 # Create FastAPI application
 app = FastAPI(title="RegretLab API")
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:5500",
+        "http://localhost:5500",
+        "http://127.0.0.1:5501",
+        "http://localhost:5501"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # -------------------------------
 # PYDANTIC REQUEST MODELS

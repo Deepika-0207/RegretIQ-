@@ -27,9 +27,6 @@ result = analyze_decision(decision, historical_memories)
 
 print("\n========== REGRETLAB ANALYSIS ==========\n")
 
-for key, value in result.items():
-    print(f"\n{key.upper()}:\n{value}")
-    
 print("HISTORICAL EVIDENCE:")
 print(result["historical_evidence"])
 
