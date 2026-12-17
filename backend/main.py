@@ -114,13 +114,15 @@ def create_decision(request: DecisionRequest):
 # -------------------------------
 
 @app.post("/analyze")
+
+@app.post("/analyze")
 def analyze(request: DecisionRequest):
 
     try:
-        # Retrieve previous memories
-        memories = retrieve_memories(request.decision)
+        # Temporarily skip Hindsight
+        memories = []
 
-        # Use AI to analyze the decision
+        # Use Groq AI to analyze the decision
         result = analyze_decision(
             request.model_dump(),
             memories
