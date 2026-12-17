@@ -1,0 +1,193 @@
+/* ---------- Basics ---------- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f5f7fa;
+  color: #14213d;
+  line-height: 1.5;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ---------- Sidebar ---------- */
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 220px;
+  height: 100vh;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  padding: 24px 16px;
+}
+
+.brand {
+  margin-bottom: 24px;
+}
+
+.brand h1 {
+  font-size: 22px;
+  color: #2563eb;
+}
+
+.brand p {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.nav-link {
+  display: block;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  color: #14213d;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.nav-link:hover {
+  background: #eff4ff;
+}
+
+.nav-link.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+/* ---------- Main area ---------- */
+.main {
+  margin-left: 220px;
+  padding: 24px;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+h3 {
+  margin: 24px 0 16px;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  background: #2563eb;
+  color: #ffffff;
+  padding: 12px 24px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.btn:hover {
+  background: #1d4ed8;
+}
+
+/* ---------- Cards ---------- */
+.card {
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(20, 33, 61, 0.08);
+  padding: 16px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-number {
+  font-size: 32px;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: #475569;
+}
+
+/* ---------- Decision cards ---------- */
+.decision-card {
+  margin-bottom: 16px;
+}
+
+.decision-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.decision-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.decision-meta {
+  font-size: 13px;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.decision-outcome {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+/* ---------- Status badges ---------- */
+.badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge-analysed {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.badge-pending-outcome {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.badge-completed {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.badge-unknown {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+/* ---------- Messages ---------- */
+.message {
+  padding: 16px;
+  border-radius: 8px;
+  background: #eff4ff;
+  margin-bottom: 16px;
+}
+
+.message.error {
+  background: #fee2e2;
+  color: #b91c1c;
+}
