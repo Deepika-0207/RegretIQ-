@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Business Decision Analysis</title>
+
+    <link rel="stylesheet" href="./decision.css">
+</head>
+
+<body>
+
+    <header>
+        <h1>Business Decision Regret Analysis</h1>
+        <p>Make better business decisions with AI-powered analysis.</p>
+    </header>
+
+    <main>
+
+        <!-- Decision Input Form -->
+        <section class="decision-form">
+
+            <h2>Enter Your Business Decision</h2>
+
+            <form id="decisionForm">
+
+                <label for="businessDecision">Business Decision</label>
+                <input
+                    type="text"
+                    id="businessDecision"
+                    placeholder="e.g. Reduce support budget by 25%"
+                    required
+                >
+
+                <label for="businessObjective">Business Objective</label>
+                <input
+                    type="text"
+                    id="businessObjective"
+                    placeholder="e.g. Reduce operating expenses"
+                    required
+                >
+
+                <label for="timeHorizon">Time Horizon</label>
+                <input
+                    type="text"
+                    id="timeHorizon"
+                    placeholder="e.g. 6 months"
+                    required
+                >
+
+                <label for="currentSituation">Current Situation</label>
+                <textarea
+                    id="currentSituation"
+                    placeholder="Describe the current business situation..."
+                    required
+                ></textarea>
+
+                <label for="expectedBenefit">Expected Benefit</label>
+                <textarea
+                    id="expectedBenefit"
+                    placeholder="What benefits do you expect?"
+                    required
+                ></textarea>
+
+                <button type="submit">
+                    Analyse Decision
+                </button>
+
+            </form>
+
+            <p id="loadingMessage" hidden>Analysing your decision...</p>
+            <p id="errorMessage" role="alert"></p>
+
+        </section>
+
+<!-- Decision Analysis Results -->
+
+<section id="resultsSection">
+
+    <h2>Decision Analysis Results</h2>
+
+    <!-- 1. Historical Experiences -->
+    <div class="result-card">
+
+        <h3>1. Historical Experiences</h3>
+
+        <div id="historicalResults">
+            <p>Historical experiences will appear here.</p>
+        </div>
+
+    </div>
+
+    <!-- 2. Identified Risks -->
+    <div class="result-card">
+
+        <h3>2. Identified Risks</h3>
+
+        <div id="riskResults">
+            <p>Identified risks will appear here.</p>
+        </div>
+
+    </div>
+
+    <!-- 3. Scenario Comparison -->
+    <div class="result-card">
+
+        <h3>3. Scenario Comparison</h3>
+
+        <p class="section-description">
+            Compare different approaches before making your final decision.
+        </p>
+
+        <div class="scenario-container">
+
+            <div class="scenario-card">
+                <h4>Aggressive Reduction</h4>
+                <p>Reduce expenses quickly to achieve immediate savings.</p>
+
+                <h5>Expected Benefits</h5>
+                <p>Faster cost reduction.</p>
+
+                <h5>Possible Risks</h5>
+                <p>Customer dissatisfaction and increased workload.</p>
+            </div>
+
+            <div class="scenario-card">
+                <h4>Balanced Reduction</h4>
+                <p>Reduce expenses gradually while maintaining service quality.</p>
+
+                <h5>Expected Benefits</h5>
+                <p>Controlled cost reduction.</p>
+
+                <h5>Possible Risks</h5>
+                <p>Slower financial savings.</p>
+            </div>
+
+            <div class="scenario-card">
+                <h4>Automation First</h4>
+                <p>Introduce automation before reducing support resources.</p>
+
+                <h5>Expected Benefits</h5>
+                <p>Improved efficiency and reduced manual workload.</p>
+
+                <h5>Possible Risks</h5>
+                <p>Initial implementation costs.</p>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- 4. AI Recommendation -->
+    <div class="result-card recommendation-card">
+
+        <h3>4. AI Recommendation</h3>
+
+        <div id="recommendationResults">
+
+            <h4>Suggested Approach</h4>
+            <p>AI recommendation will appear here.</p>
+
+            <h4>Reasoning</h4>
+            <p>The reasoning behind the recommendation will appear here.</p>
+
+            <h4>Important Assumptions</h4>
+            <p>Important assumptions will appear here.</p>
+
+        </div>
+    </div>
+
+</section>
+<!-- Outcome Submission Form -->
+
+<section class="outcome-section">
+
+    <h2>Record Actual Decision Outcome</h2>
+
+    <p class="section-description">
+        Record the actual results to improve future business decisions.
+    </p>
+
+    <form id="outcomeForm">
+
+        <label for="decisionId">Decision ID</label>
+        <input
+            type="text"
+            id="decisionId"
+            placeholder="Decision ID from analysis"
+            required
+        >
+
+        <label for="actualAction">Actual Action Taken</label>
+        <textarea
+            id="actualAction"
+            placeholder="Describe what action was actually taken..."
+            required
+        ></textarea>
+
+        <label for="actualOutcome">Actual Outcome</label>
+        <textarea
+            id="actualOutcome"
+            placeholder="Describe the actual business outcome..."
+            required
+        ></textarea>
+
+        <label for="wentWell">What Went Well?</label>
+        <textarea
+            id="wentWell"
+            placeholder="Mention the positive results..."
+        ></textarea>
+
+        <label for="wentWrong">What Went Wrong?</label>
+        <textarea
+            id="wentWrong"
+            placeholder="Mention the challenges faced..."
+        ></textarea>
+
+        <button type="submit">Save Outcome</button>
+
+    </form>
+
+    <p id="outcomeMessage" role="status"></p>
+
+</section>
+
+    </main>
+
+    <script src="./decision.js"></script>
+
+</body>
+</html>
