@@ -120,7 +120,7 @@ def analyze(request: DecisionRequest):
 
         # Use AI to analyze the decision
         result = analyze_decision(
-            request,
+            request.model_dump(),
             memories
         )
 
