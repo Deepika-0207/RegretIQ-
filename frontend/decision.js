@@ -1,6 +1,6 @@
 // Get the decision form
 const decisionForm = document.getElementById("decisionForm");
-
+const API_URL = "http://127.0.0.1:8000";
 // Get the loading and error messages
 const loadingMessage = document.getElementById("loadingMessage");
 const errorMessage = document.getElementById("errorMessage");
