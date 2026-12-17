@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RegretLab Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Sidebar navigation -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>RegretLab</h1>
+      <p>Business Decision Intelligence</p>
+    </div>
+    <nav>
+      <a href="#" class="nav-link active" data-view="overview">Overview</a>
+      <a href="#" class="nav-link" data-view="history">History</a>
+      <a href="decision.html" class="nav-link">New Decision</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+
+    <!-- OVERVIEW VIEW -->
+    <section id="overview-view">
+      <div class="top-bar">
+        <h2>Overview</h2>
+        <a href="decision.html" class="btn">+ New Decision</a>
+      </div>
+
+      <div class="stats-grid">
+        <div class="card stat-card">
+          <span class="stat-number" id="stat-total">0</span>
+          <span class="stat-label">Total decisions analysed</span>
+        </div>
+        <div class="card stat-card">
+          <span class="stat-number" id="stat-outcomes">0</span>
+          <span class="stat-label">Decisions with recorded outcomes</span>
+        </div>
+        <div class="card stat-card">
+          <span class="stat-number" id="stat-risks">0</span>
+          <span class="stat-label">Risks identified</span>
+        </div>
+        <div class="card stat-card">
+          <span class="stat-number" id="stat-lessons">0</span>
+          <span class="stat-label">Lessons remembered</span>
+        </div>
+      </div>
+
+      <h3>Recent Decisions</h3>
+      <p id="message" class="message hidden"></p>
+      <div id="decision-list"></div>
+    </section>
+
+    <!-- HISTORY VIEW (hidden by default) -->
+    <section id="history-view" class="hidden">
+      <div class="top-bar">
+        <h2>History</h2>
+        <a href="decision.html" class="btn">+ New Decision</a>
+      </div>
+      <p id="history-message" class="message hidden"></p>
+      <div id="history-list"></div>
+    </section>
+
+  </main>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>
