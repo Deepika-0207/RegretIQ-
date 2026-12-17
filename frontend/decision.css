@@ -1,0 +1,283 @@
+
+/* General Styling */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f4f6fb;
+    color: #263238;
+    line-height: 1.6;
+}
+
+/* Header */
+
+header {
+    background: #242b50;
+    color: white;
+    text-align: center;
+    padding: 30px;
+}
+
+header h1 {
+    font-size: 28px;
+    margin-bottom: 8px;
+}
+
+/* Main Container */
+
+main {
+    max-width: 1000px;
+    margin: 30px auto;
+    padding: 20px;
+}
+
+/* Form Section */
+
+.decision-form {
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+}
+
+h2 {
+    margin-bottom: 20px;
+    color: #242b50;
+}
+
+/* Labels */
+
+label {
+    display: block;
+    margin-top: 18px;
+    margin-bottom: 6px;
+    font-weight: bold;
+}
+
+/* Input Fields */
+
+input,
+textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccd2df;
+    border-radius: 7px;
+    font-size: 15px;
+    font-family: Arial, sans-serif;
+}
+
+textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+/* Input Focus */
+
+input:focus,
+textarea:focus {
+    outline: none;
+    border-color: #5865a8;
+}
+
+/* Buttons */
+
+button {
+    margin-top: 22px;
+    padding: 13px 22px;
+    background-color: #5865a8;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #414d8d;
+}
+
+/* Results Section */
+
+#resultsSection {
+    margin-top: 30px;
+}
+
+.result-card {
+    background: white;
+    padding: 25px;
+    margin-top: 20px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+}
+
+.result-card h3 {
+    color: #414d8d;
+    margin-bottom: 12px;
+}
+
+/* Loading and Error Messages */
+
+#loadingMessage {
+    margin-top: 15px;
+    color: #5865a8;
+    font-weight: bold;
+}
+
+#errorMessage {
+    color: #d32f2f;
+    margin-top: 10px;
+}
+
+/* Mobile Responsive */
+
+@media (max-width: 600px) {
+
+    main {
+        padding: 12px;
+    }
+
+    .decision-form {
+        padding: 20px;
+    }
+
+    header h1 {
+        font-size: 22px;
+    }
+}
+/* Scenario Comparison */
+
+.section-description {
+    color: #81758F;
+    margin-bottom: 20px;
+}
+
+.scenario-container {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+    margin-top: 20px;
+}
+
+.scenario-card {
+    background: #F5F1FB;
+    padding: 22px;
+    border-radius: 12px;
+    border: 1px solid #D8CBEA;
+    transition: 0.3s;
+}
+
+.scenario-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 18px rgba(73, 53, 104, 0.12);
+}
+
+.scenario-card h4 {
+    color: #493568;
+    font-size: 17px;
+    margin-bottom: 12px;
+}
+
+.scenario-card h5 {
+    color: #7655A6;
+    margin-top: 18px;
+    margin-bottom: 5px;
+}
+
+.scenario-card p {
+    color: #51495D;
+    font-size: 14px;
+}
+
+/* Responsive Layout */
+
+@media (max-width: 700px) {
+
+    .scenario-container {
+        grid-template-columns: 1fr;
+    }
+
+}
+/* AI Recommendation */
+
+.recommendation-card {
+    border-left: 5px solid #7655A6;
+    background: #FAF8FE;
+}
+
+.recommendation-card h4 {
+    color: #493568;
+    margin-top: 18px;
+    margin-bottom: 6px;
+}
+
+.recommendation-card p {
+    color: #51495D;
+}
+/* FINAL LAVENDER + DEEP PURPLE THEME */
+
+body {
+    background-color: #EAE4F7;
+    color: #30283D;
+}
+
+header {
+    background: #493568;
+}
+
+h2 {
+    color: #493568;
+}
+
+button {
+    background-color: #7655A6;
+}
+
+button:hover {
+    background-color: #62428F;
+}
+
+.decision-form,
+.result-card {
+    background-color: #FFFFFF;
+    border: 1px solid #D8CBEA;
+}
+
+.scenario-card {
+    background-color: #F3EFFA;
+    border: 1px solid #D8CBEA;
+}
+
+.scenario-card h4,
+.recommendation-card h4 {
+    color: #493568;
+}
+
+.recommendation-card {
+    background-color: #F8F5FC;
+    border-left: 5px solid #7655A6;
+}
+/* Outcome Submission */
+
+.outcome-section {
+    background: #FFFFFF;
+    padding: 30px;
+    margin-top: 30px;
+    border-radius: 15px;
+    border: 1px solid #D8CBEA;
+    box-shadow: 0 5px 20px rgba(73, 53, 104, 0.06);
+}
+
+.outcome-section h2 {
+    color: #493568;
+}
+
+#outcomeMessage {
+    margin-top: 15px;
+    color: #493568;
+    font-weight: 600;
+}
