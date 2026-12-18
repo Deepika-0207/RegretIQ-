@@ -34,8 +34,6 @@ from backend.ai_analysis import analyze_decision
 
 
 # Create FastAPI application
-app = FastAPI(title="RegretLab API")
-
 
 # -------------------------------
 # PYDANTIC REQUEST MODELS
