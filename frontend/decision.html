@@ -179,47 +179,30 @@
         Record the actual results to improve future business decisions.
     </p>
 
-    <form id="outcomeForm">
+    
+<form id="outcomeForm">
+    <label for="decisionId">Decision ID</label>
+    <input type="number" id="decisionId" placeholder="Decision ID" required>
 
-        <label for="decisionId">Decision ID</label>
-        <input
-            type="text"
-            id="decisionId"
-            placeholder="Decision ID from analysis"
-            required
-        >
+    <label for="actualAction">Actual Action Taken</label>
+    <textarea id="actualAction" placeholder="What action did the business actually take?" required></textarea>
 
-        <label for="actualAction">Actual Action Taken</label>
-        <textarea
-            id="actualAction"
-            placeholder="Describe what action was actually taken..."
-            required
-        ></textarea>
+    <label for="actualOutcome">Actual Outcome</label>
+    <textarea id="actualOutcome" placeholder="What happened after the decision?" required></textarea>
 
-        <label for="actualOutcome">Actual Outcome</label>
-        <textarea
-            id="actualOutcome"
-            placeholder="Describe the actual business outcome..."
-            required
-        ></textarea>
+    <label for="wentWell">What Went Well?</label>
+    <textarea id="wentWell" placeholder="Describe the positive results..."></textarea>
 
-        <label for="wentWell">What Went Well?</label>
-        <textarea
-            id="wentWell"
-            placeholder="Mention the positive results..."
-        ></textarea>
+    <label for="wentWrong">What Went Wrong?</label>
+    <textarea id="wentWrong" placeholder="Describe the problems or challenges..."></textarea>
 
-        <label for="wentWrong">What Went Wrong?</label>
-        <textarea
-            id="wentWrong"
-            placeholder="Mention the challenges faced..."
-        ></textarea>
+    <label for="lessonsLearned">Lessons Learned</label>
+    <textarea id="lessonsLearned" placeholder="What should the business remember for future decisions?"></textarea>
 
-        <button type="submit">Save Outcome</button>
+    <button type="submit">Save Outcome</button>
+</form>
+<p id="outcomeMessage" role="status"></p>
 
-    </form>
-
-    <p id="outcomeMessage" role="status"></p>
 
 </section>
 

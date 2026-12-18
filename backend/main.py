@@ -1,8 +1,30 @@
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from typing import Optional, Any
-from fastapi.middleware.cors import CORSMiddleware 
-app = FastAPI(title="RegretLab API")
+from typing import Optional
+from fastapi.middleware.cors import CORSMiddleware
+
+# Database functions
+from backend.database import (
+    save_decision,
+    get_decisions,
+    get_decision,
+    save_outcome
+)
+
+# Hindsight memory functions
+from backend.hindsight_memory import (
+    retrieve_memories,
+    store_experience
+)
+
+# Groq AI analysis
+from backend.ai_analysis import analyze_decision
+
+
+app = FastAPI(title="RegretIQ API")
+
+# CORS configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -15,68 +37,45 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Import Person 4's database functions
-from backend.database import (
-    save_decision,
-    get_decisions,
-    get_decision,
-    save_outcome
-)
-
-# Import Person 5's memory functions
-from backend.hindsight_memory import (
-    retrieve_memories,
-    store_experience
-)
-
-# Import Person 6's AI analysis function
-from backend.ai_analysis import analyze_decision
 
 
-# Create FastAPI application
-
-# -------------------------------
-# PYDANTIC REQUEST MODELS
-# -------------------------------
-
+# Request models
 class DecisionRequest(BaseModel):
     decision: str
     context: Optional[str] = None
     options: Optional[list[str]] = None
 
 
+
 class OutcomeRequest(BaseModel):
     decision_id: int
-    outcome: str
+    actual_action: Optional[str] = None
+    actual_outcome: Optional[str] = None
+    outcome: Optional[str] = None
+    went_well: Optional[str] = None
+    went_wrong: Optional[str] = None
+    lessons_learned: Optional[str] = None
     notes: Optional[str] = None
 
 
-# -------------------------------
-# STEP 1: HEALTH CHECK
-# -------------------------------
-
+# Health check
 @app.get("/health")
 def health():
     return {
         "status": "running",
-        "message": "RegretLab Backend is working"
+        "message": "RegretIQ Backend is working"
     }
 
 
-# -------------------------------
-# STEP 2: GET ALL DECISIONS
-# -------------------------------
-
+# Get all decisions
 @app.get("/decisions")
 def get_all_decisions():
-
     try:
         decisions = get_decisions()
         return {
             "success": True,
             "decisions": decisions
         }
-
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -84,13 +83,9 @@ def get_all_decisions():
         )
 
 
-# -------------------------------
-# STEP 3: SAVE A NEW DECISION
-# -------------------------------
-
+# Save a decision
 @app.post("/decisions")
 def create_decision(request: DecisionRequest):
-
     try:
         result = save_decision(request.model_dump())
 
@@ -99,7 +94,6 @@ def create_decision(request: DecisionRequest):
             "message": "Decision saved successfully",
             "data": result
         }
-
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -107,20 +101,21 @@ def create_decision(request: DecisionRequest):
         )
 
 
-# -------------------------------
-# STEP 4: AI DECISION ANALYSIS
-# -------------------------------
-
-@app.post("/analyze")
-
+# Analyze a decision using Hindsight + Groq
 @app.post("/analyze")
 def analyze(request: DecisionRequest):
-
     try:
-        # Temporarily skip Hindsight
-        memories = []
+        # Build a query using the decision details
+        memory_query = f"""
+        Business decision: {request.decision}
+        Context: {request.context or 'Not provided'}
+        Available options: {request.options or []}
+        """
 
-        # Use Groq AI to analyze the decision
+        # Retrieve relevant past experiences
+        memories = retrieve_memories(memory_query)
+
+        # Send decision and memories to Groq
         result = analyze_decision(
             request.model_dump(),
             memories
@@ -139,15 +134,11 @@ def analyze(request: DecisionRequest):
         )
 
 
-# -------------------------------
-# STEP 5: SUBMIT ACTUAL OUTCOME
-# -------------------------------
+# Submit actual outcome
 
 @app.post("/outcomes")
 def submit_outcome(request: OutcomeRequest):
-
     try:
-        # Validate decision ID
         decision = get_decision(request.decision_id)
 
         if decision is None:
@@ -156,27 +147,63 @@ def submit_outcome(request: OutcomeRequest):
                 detail="Decision not found"
             )
 
-        # Save actual outcome in database
-        saved_outcome = save_outcome(
-            request.model_dump()
+        actual_outcome = (
+            request.actual_outcome
+            or request.outcome
         )
 
-        # Format experience as a meaningful memory
-        experience = {
-            "decision_id": request.decision_id,
-            "decision": decision,
-            "actual_outcome": request.outcome,
-            "notes": request.notes
-        }
+        if not actual_outcome or not actual_outcome.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Actual outcome is required"
+            )
 
-        # Store experience in Hindsight Memory
-        memory_result = store_experience(experience)
+        outcome_data = request.model_dump()
+        outcome_data["actual_outcome"] = actual_outcome
+
+        # Save structured outcome in SQLite
+        saved_outcome = save_outcome(outcome_data)
+
+        decision_description = (
+            decision.get("decision_text")
+            or decision.get("decision")
+            or str(decision)
+        )
+
+        # Build a structured business experience for Hindsight
+        experience_text = f"""
+Business decision: {decision_description}
+
+Actual action taken: {request.actual_action or 'Not separately recorded'}
+
+Actual outcome: {actual_outcome}
+
+What went well: {request.went_well or 'Not recorded'}
+
+What went wrong: {request.went_wrong or 'Not recorded'}
+
+Lessons learned: {request.lessons_learned or 'Not recorded'}
+
+Additional notes: {request.notes or 'None'}
+
+Source: Recorded RegretIQ business outcome.
+"""
+
+        try:
+            store_experience(experience_text)
+            memory_saved = True
+            memory_message = "Experience stored in Hindsight."
+
+        except Exception as memory_error:
+            memory_saved = False
+            memory_message = str(memory_error)
 
         return {
             "success": True,
-            "message": "Outcome saved successfully",
+            "message": "Outcome saved in database.",
             "outcome": saved_outcome,
-            "memory": memory_result
+            "memory_saved": memory_saved,
+            "memory_message": memory_message
         }
 
     except HTTPException:
@@ -188,46 +215,10 @@ def submit_outcome(request: OutcomeRequest):
             detail=f"Unable to submit outcome: {str(e)}"
         )
 
-
-# -------------------------------
-# ROOT ROUTE
-# -------------------------------
-
+# Root route
 @app.get("/")
 def home():
     return {
-        "message": "Welcome to RegretLab API",
+        "message": "Welcome to RegretIQ API",
         "status": "active"
     }
-
-import os
-from pathlib import Path
-from dotenv import load_dotenv
-from hindsight_client import Hindsight
-
-# Load environment variables
-BACKEND_DIR = Path(__file__).resolve().parent
-load_dotenv(BACKEND_DIR / ".env")
-
-# Get credentials
-API_KEY = os.getenv("HINDSIGHT_API_KEY")
-
-BASE_URL = os.getenv(
-    "HINDSIGHT_BASE_URL",
-    "https://api.hindsight.ai"
-)
-
-BANK_ID = os.getenv("HINDSIGHT_BANK_ID")
-
-# Validate configuration
-if not API_KEY:
-    raise ValueError("API key is missing")
-
-if not BANK_ID:
-    raise ValueError("Bank ID is missing")
-
-# Connect to Hindsight
-client = Hindsight(
-    base_url=BASE_URL,
-    api_key=API_KEY
-)

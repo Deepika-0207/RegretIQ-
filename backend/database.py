@@ -3,17 +3,26 @@ import sqlite3
 import json
 from pathlib import Path
 from datetime import date
+from contextlib import contextmanager
 
-# Use the existing populated database.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_ROOT / "data" / "regret_lab.db"
 
 
+@contextmanager
 def get_connection():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def create_table():
@@ -41,18 +50,37 @@ def create_table():
             )
         """)
 
-        # Add options only if the column is missing.
-        columns = {
+        decision_columns = {
             row["name"]
             for row in conn.execute(
                 "PRAGMA table_info(decisions)"
             ).fetchall()
         }
 
-        if "options" not in columns:
+        if "options" not in decision_columns:
             conn.execute(
                 "ALTER TABLE decisions ADD COLUMN options TEXT"
             )
+
+        outcome_columns = {
+            row["name"]
+            for row in conn.execute(
+                "PRAGMA table_info(outcomes)"
+            ).fetchall()
+        }
+
+        new_columns = {
+            "actual_action": "TEXT",
+            "went_well": "TEXT",
+            "went_wrong": "TEXT",
+            "lessons_learned": "TEXT"
+        }
+
+        for column, data_type in new_columns.items():
+            if column not in outcome_columns:
+                conn.execute(
+                    f"ALTER TABLE outcomes ADD COLUMN {column} {data_type}"
+                )
 
 
 def format_decision(row):
@@ -61,11 +89,11 @@ def format_decision(row):
 
     item = dict(row)
 
-    # Compatibility with Hindsight and the existing frontend.
     item["decision"] = item["decision_text"]
     item["title"] = item["decision_text"]
     item["date"] = item["decision_date"]
     item["outcome"] = item.get("actual_outcome") or ""
+
     item["status"] = (
         "Completed" if item["outcome"] else "Pending Outcome"
     )
@@ -112,9 +140,13 @@ def get_decisions():
         rows = conn.execute("""
             SELECT
                 d.*,
+                o.actual_action,
                 o.actual_outcome,
                 o.regret_score,
-                o.notes
+                o.notes,
+                o.went_well,
+                o.went_wrong,
+                o.lessons_learned
             FROM decisions d
             LEFT JOIN outcomes o
                 ON o.id = (
@@ -133,9 +165,13 @@ def get_decision(decision_id):
         row = conn.execute("""
             SELECT
                 d.*,
+                o.actual_action,
                 o.actual_outcome,
                 o.regret_score,
-                o.notes
+                o.notes,
+                o.went_well,
+                o.went_wrong,
+                o.lessons_learned
             FROM decisions d
             LEFT JOIN outcomes o
                 ON o.id = (
@@ -150,22 +186,38 @@ def get_decision(decision_id):
 
 
 def save_outcome(data):
+    actual_outcome = (
+        data.get("actual_outcome")
+        or data.get("outcome")
+    )
+
+    if not actual_outcome:
+        raise ValueError("Actual outcome is required")
+
     with get_connection() as conn:
         cursor = conn.execute("""
             INSERT INTO outcomes (
                 decision_id,
+                actual_action,
                 actual_outcome,
                 outcome_date,
                 regret_score,
-                notes
+                notes,
+                went_well,
+                went_wrong,
+                lessons_learned
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             data["decision_id"],
-            data["outcome"],
+            data.get("actual_action"),
+            actual_outcome,
             date.today().isoformat(),
             data.get("regret_score"),
-            data.get("notes")
+            data.get("notes"),
+            data.get("went_well"),
+            data.get("went_wrong"),
+            data.get("lessons_learned")
         ))
 
         outcome_id = cursor.lastrowid

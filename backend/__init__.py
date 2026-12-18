@@ -1,4 +1,0 @@
-
-HINDSIGHT_API_KEY=hsk_f8ba0127e5b857fecd7e5adf4124610e_6e6be1062aa65d41
-HINDSIGHT_BASE_URL=https://api.hindsight.ai
-HINDSIGHT_BANK_ID=your_actual_bank_id

@@ -1,200 +1,178 @@
-/* =====================================================
-   RegretLab dashboard
-   -----------------------------------------------------
-   EXPECTED FIELDS FROM  GET /decisions  (tell Person 3)
-   Response: a JSON array. Each item should look like:
-   {
-     "id": 1,
-     "title": "Expand to the Asian market",
-     "date": "2026-11-02",             // YYYY-MM-DD
-     "status": "Analysed",             // "Analysed" | "Pending Outcome" | "Completed"
-     "outcome": "Revenue grew 12%",    // text, or null / "" if not recorded yet
-     "risks": ["Currency risk"],       // array of strings (or a number)
-     "lessons": ["Test locally first"] // array of strings (or a number)
-   }
-   ===================================================== */
-
 
 const API_URL = "http://127.0.0.1:8000";
 
-// While building, show sample data if the backend is off.
-// Set to false for the final demo so nothing misleading appears.
-const USE_SAMPLE_WHEN_OFFLINE = false;
+// ---------- Helpers ----------
 
-const sampleDecisions = [
-  {
-    id: 1,
-    title: "Expand into the Asian market",
-    date: "2026-11-02",
-    status: "Completed",
-    outcome: "Revenue grew 12% in 6 months",
-    risks: ["Currency risk", "Local competition"],
-    lessons: ["Partner with a local distributor first"]
-  },
-  {
-    id: 2,
-    title: "Switch to a subscription pricing model",
-    date: "2026-11-10",
-    status: "Pending Outcome",
-    outcome: "",
-    risks: ["Customer churn", "Cash-flow dip"],
-    lessons: []
-  },
-  {
-    id: 3,
-    title: "Hire 10 sales staff in one quarter",
-    date: "2026-11-18",
-    status: "Completed",
-    outcome: "Onboarding was rushed and 4 left within a year",
-    risks: ["Training overload"],
-    lessons: ["Hire in smaller batches", "Plan onboarding first"]
-  },
-  {
-    id: 4,
-    title: "Outsource customer support",
-    date: "2026-12-01",
-    status: "Analysed",
-    outcome: "",
-    risks: ["Quality loss", "Data privacy", "Language gaps"],
-    lessons: []
-  },
-  {
-    id: 5,
-    title: "Launch a premium product line",
-    date: "2026-12-08",
-    status: "Pending Outcome",
-    outcome: null,
-    risks: ["Brand dilution"],
-    lessons: ["Survey customers before launch"]
-  }
-];
-
-/* ---------- Helpers ---------- */
-
-// Count items whether the field is an array, a number, or missing.
-function countItems(value) {
-  if (Array.isArray(value)) return value.length;
-  if (typeof value === "number") return value;
-  return 0;
-}
-
-// "Pending Outcome" -> "badge-pending-outcome"
-function badgeClass(status) {
-  const known = ["Analysed", "Pending Outcome", "Completed"];
-  if (!known.includes(status)) return "badge-unknown";
-  return "badge-" + status.toLowerCase().replace(/\s+/g, "-");
-}
-
-// Newest first.
-function sortByDateDesc(list) {
-  return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-}
-
-function showMessage(element, text, isError) {
-  element.textContent = text;
-  element.classList.remove("hidden");
-  element.classList.toggle("error", Boolean(isError));
+function showMessage(element, text, isError = false) {
+    element.textContent = text;
+    element.classList.remove("hidden");
+    element.classList.toggle("error", isError);
 }
 
 function hideMessage(element) {
-  element.textContent = "";
-  element.classList.add("hidden");
+    element.textContent = "";
+    element.classList.add("hidden");
 }
 
-/* ---------- Rendering ---------- */
+function badgeClass(status) {
+    const known = ["Analysed", "Pending Outcome", "Completed"];
 
-// Build one decision card. textContent keeps user data safe.
+    if (!known.includes(status)) return "badge-unknown";
+
+    return "badge-" + status.toLowerCase().replace(/\s+/g, "-");
+}
+
+function sortByDateDesc(list) {
+    return [...list].sort((a, b) =>
+        String(b.date || "").localeCompare(String(a.date || ""))
+    );
+}
+
+
+// ---------- Map backend data to dashboard data ----------
+
+function formatDecision(item) {
+    const outcome = item.actual_outcome || item.outcome || "";
+
+    return {
+        id: item.id,
+        title: item.title || item.decision_text || item.decision || "Untitled decision",
+        date: item.date || item.decision_date || "Unknown",
+        status: outcome.trim() ? "Completed" : "Pending Outcome",
+        outcome: outcome,
+        context: item.context || "",
+        risks: item.risks || null,
+        lessons: item.lessons || null
+    };
+}
+
+
+// ---------- Create decision card ----------
+
 function createDecisionCard(decision) {
-  const card = document.createElement("div");
-  card.className = "card decision-card";
+    const card = document.createElement("div");
+    card.className = "card decision-card";
 
-  const head = document.createElement("div");
-  head.className = "decision-head";
+    const head = document.createElement("div");
+    head.className = "decision-head";
 
-  const titleBox = document.createElement("div");
+    const titleBox = document.createElement("div");
 
-  const title = document.createElement("div");
-  title.className = "decision-title";
-  title.textContent = decision.title || "Untitled decision";
+    const title = document.createElement("div");
+    title.className = "decision-title";
+    title.textContent = decision.title;
 
-  const meta = document.createElement("div");
-  meta.className = "decision-meta";
-  meta.textContent = "Date: " + (decision.date || "Unknown");
+    const meta = document.createElement("div");
+    meta.className = "decision-meta";
+    meta.textContent = `Decision ID: ${decision.id} | Date: ${decision.date}`;
 
-  titleBox.appendChild(title);
-  titleBox.appendChild(meta);
+    titleBox.appendChild(title);
+    titleBox.appendChild(meta);
 
-  const badge = document.createElement("span");
-  badge.className = "badge " + badgeClass(decision.status);
-  badge.textContent = decision.status || "Unknown";
+    const badge = document.createElement("span");
+    badge.className = "badge " + badgeClass(decision.status);
+    badge.textContent = decision.status;
 
-  head.appendChild(titleBox);
-  head.appendChild(badge);
-  card.appendChild(head);
+    head.appendChild(titleBox);
+    head.appendChild(badge);
 
-  if (decision.outcome) {
+    card.appendChild(head);
+
+    if (decision.context) {
+        const context = document.createElement("p");
+        context.textContent = "Context: " + decision.context;
+        card.appendChild(context);
+    }
+
     const outcome = document.createElement("div");
     outcome.className = "decision-outcome";
-    outcome.textContent = "Outcome: " + decision.outcome;
+
+    outcome.textContent = decision.outcome
+        ? "Actual Outcome: " + decision.outcome
+        : "Actual Outcome: Not recorded yet";
+
     card.appendChild(outcome);
-  }
 
-  return card;
+    return card;
 }
 
-// Draw a list of decisions inside a container.
+
+// ---------- Render decisions ----------
+
 function renderDecisions(list, container) {
-  container.textContent = ""; // clear old cards
-  list.forEach(function (decision) {
-    container.appendChild(createDecisionCard(decision));
-  });
+    container.replaceChildren();
+
+    if (list.length === 0) {
+        const message = document.createElement("p");
+        message.textContent = "No decisions available.";
+        container.appendChild(message);
+        return;
+    }
+
+    list.forEach(decision => {
+        container.appendChild(createDecisionCard(decision));
+    });
 }
 
-// Fill the four stat cards from the data.
+
+// ---------- Update dashboard statistics ----------
+
 function updateStats(list) {
-  const total = list.length;
-  const withOutcomes = list.filter(function (d) {
-    return d.outcome && String(d.outcome).trim() !== "";
-  }).length;
-  const risks = list.reduce(function (sum, d) {
-    return sum + countItems(d.risks);
-  }, 0);
-  const lessons = list.reduce(function (sum, d) {
-    return sum + countItems(d.lessons);
-  }, 0);
+    const total = list.length;
 
-  document.getElementById("stat-total").textContent = total;
-  document.getElementById("stat-outcomes").textContent = withOutcomes;
-  document.getElementById("stat-risks").textContent = risks;
-  document.getElementById("stat-lessons").textContent = lessons;
+    const withOutcomes = list.filter(
+        decision => decision.outcome.trim() !== ""
+    ).length;
+
+    document.getElementById("stat-total").textContent = total;
+    document.getElementById("stat-outcomes").textContent = withOutcomes;
+
+    // The current GET /decisions endpoint does not return
+    // historical risk and lesson counts.
+    document.getElementById("stat-risks").textContent = "—";
+    document.getElementById("stat-lessons").textContent = "—";
 }
 
-// Show the same data in the Overview (latest 5) and History (all).
+
+// ---------- Show dashboard ----------
+
 function showDecisions(list) {
-  const sorted = sortByDateDesc(list);
-  renderDecisions(sorted.slice(0, 5), document.getElementById("decision-list"));
-  renderDecisions(sorted, document.getElementById("history-list"));
-  updateStats(list);
+    const sorted = sortByDateDesc(list);
+
+    renderDecisions(
+        sorted.slice(0, 5),
+        document.getElementById("decision-list")
+    );
+
+    renderDecisions(
+        sorted,
+        document.getElementById("history-list")
+    );
+
+    updateStats(list);
 }
 
-// Empty everything so nothing misleading is shown.
+
+// ---------- Clear dashboard ----------
+
 function clearDashboard() {
-  document.getElementById("decision-list").textContent = "";
-  document.getElementById("history-list").textContent = "";
-  ["stat-total", "stat-outcomes", "stat-risks", "stat-lessons"].forEach(function (id) {
-    document.getElementById(id).textContent = "-";
-  });
+    document.getElementById("decision-list").replaceChildren();
+    document.getElementById("history-list").replaceChildren();
+
+    ["stat-total", "stat-outcomes", "stat-risks", "stat-lessons"]
+        .forEach(id => {
+            document.getElementById(id).textContent = "—";
+        });
 }
 
-/* ---------- Backend connection ---------- */
 
+// ---------- Backend connection ----------
 
 async function loadDecisions() {
     const message = document.getElementById("message");
 
     try {
-        message.textContent = "Loading decisions...";
-        message.classList.remove("hidden");
+        showMessage(message, "Loading decisions...");
 
         const response = await fetch(`${API_URL}/decisions`);
 
@@ -204,57 +182,70 @@ async function loadDecisions() {
 
         const data = await response.json();
 
-        if (!data.success) {
-            throw new Error("Backend could not load decisions.");
+        if (!data.success || !Array.isArray(data.decisions)) {
+            throw new Error("Invalid response from backend.");
         }
 
-        const decisions = data.decisions || [];
+        const decisions = data.decisions.map(formatDecision);
 
         showDecisions(decisions);
 
         if (decisions.length === 0) {
-            message.textContent = "No decisions yet. Analyse your first business decision!";
+            showMessage(
+                message,
+                "No decisions yet. Analyse your first business decision!"
+            );
         } else {
-            message.classList.add("hidden");
+            hideMessage(message);
         }
 
     } catch (error) {
         console.error("Dashboard error:", error);
-        message.textContent = "Unable to connect to the backend.";
-        message.classList.remove("hidden");
+
+        clearDashboard();
+
+        showMessage(
+            message,
+            "Unable to load decisions. Please check whether the backend is running.",
+            true
+        );
     }
 }
 
-/* ---------- Navigation ---------- */
+
+// ---------- Navigation ----------
 
 function setupNavigation() {
-  const links = document.querySelectorAll(".nav-link[data-view]");
-  const views = {
-    overview: document.getElementById("overview-view"),
-    history: document.getElementById("history-view")
-  };
+    const links = document.querySelectorAll(".nav-link[data-view]");
 
-  links.forEach(function (link) {
-    link.addEventListener("click", function (event) {
-      event.preventDefault();
-      const selected = link.dataset.view;
+    const views = {
+        overview: document.getElementById("overview-view"),
+        history: document.getElementById("history-view")
+    };
 
-      // Show only the selected view
-      Object.keys(views).forEach(function (name) {
-        views[name].classList.toggle("hidden", name !== selected);
-      });
+    links.forEach(link => {
+        link.addEventListener("click", function(event) {
+            event.preventDefault();
 
-      // Highlight the active link
-      links.forEach(function (l) {
-        l.classList.toggle("active", l === link);
-      });
+            const selected = link.dataset.view;
+
+            Object.keys(views).forEach(name => {
+                views[name].classList.toggle(
+                    "hidden",
+                    name !== selected
+                );
+            });
+
+            links.forEach(item => {
+                item.classList.toggle("active", item === link);
+            });
+        });
     });
-  });
-  // "New Decision" is a normal link to decision.html, so it needs no code.
 }
 
-/* ---------- Start ---------- */
+
+// ---------- Start ----------
 
 setupNavigation();
-showDecisions(sampleDecisions); // instant first paint, replaced by real data below
-loadDecisions();                // runs on every page load, so new decisions appear
+clearDashboard();
+loadDecisions();
