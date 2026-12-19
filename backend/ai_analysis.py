@@ -1,24 +1,35 @@
-
-import os
 import json
+import logging
+import os
 
-from dotenv import load_dotenv
-from groq import Groq
+from backend import settings  # noqa: F401  (loads .env)
 
-# Load API key and model settings
-load_dotenv()
+logger = logging.getLogger(__name__)
 
-api_key = os.getenv("GROQ_API_KEY")
+MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
-if not api_key:
-    raise ValueError("GROQ_API_KEY is missing. Check your .env file.")
+_client = None
 
-client = Groq(api_key=api_key)
 
-MODEL = os.getenv(
-    "GROQ_MODEL",
-    "openai/gpt-oss-120b"
-)
+class AnalysisError(RuntimeError):
+    """Raised when the AI analysis cannot be produced."""
+
+
+def _get_client():
+    """Create the Groq client on first use, not at import time."""
+    global _client
+
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise AnalysisError("GROQ_API_KEY is missing. Add it to backend/.env")
+
+    if _client is None:
+        from groq import Groq
+
+        _client = Groq(api_key=api_key)
+
+    return _client
+
 
 SYSTEM_PROMPT = """
 You are RegretLab, an AI business decision analysis agent.
@@ -209,74 +220,162 @@ Return valid JSON only, with these keys:
 """
 
 
-def analyze_decision(decision, historical_memories):
+REQUIRED_KEYS = [
+    "historical_evidence",
+    "missing_information",
+    "similarities_and_differences",
+    "risks",
+    "scenarios",
+    "recommendation",
+    "assumptions",
+    "confidence_level",
+    "confidence_reason",
+    "limitations",
+]
 
-    user_prompt = f"""
-    PROPOSED BUSINESS DECISION:
+LIST_FIELDS = [
+    "historical_evidence",
+    "missing_information",
+    "similarities_and_differences",
+    "risks",
+    "assumptions",
+    "limitations",
+]
 
-    {json.dumps(decision, indent=2)}
 
-    HISTORICAL MEMORIES:
+def validate_result(result):
+    if not isinstance(result, dict):
+        raise ValueError("AI response must be a JSON object.")
 
-    {json.dumps(historical_memories, indent=2)}
+    missing = [key for key in REQUIRED_KEYS if key not in result]
+    if missing:
+        raise ValueError(f"Missing output fields: {', '.join(missing)}")
 
-    Analyse this proposed decision using the
-    supplied historical memories.
+    if not isinstance(result["recommendation"], str) or not result["recommendation"].strip():
+        raise ValueError("Recommendation is missing or empty.")
 
-    Return the requested JSON structure.
-    """
+    if not isinstance(result["scenarios"], list):
+        raise ValueError("Scenarios must be a list.")
+
+    if len(result["scenarios"]) != 3:
+        raise ValueError("AI must return exactly three scenarios.")
+
+    for index, scenario in enumerate(result["scenarios"]):
+        if not isinstance(scenario, dict):
+            raise ValueError(f"Scenario {index + 1} must be an object.")
+
+        for field in ("name", "description", "possible_outcome"):
+            if not isinstance(scenario.get(field), str) or not scenario[field].strip():
+                raise ValueError(f"Scenario {index + 1} is missing {field}.")
+
+    for field in LIST_FIELDS:
+        if not isinstance(result[field], list):
+            raise ValueError(f"{field} must be a list.")
+
+    if result["confidence_level"] not in ("High", "Medium", "Low"):
+        raise ValueError("Invalid confidence level.")
+
+    if not isinstance(result["confidence_reason"], str):
+        raise ValueError("Invalid confidence reason.")
+
+    return result
+
+
+def _parse_json(text):
+    """Parse model output, tolerating accidental ```json fences."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:]
+    return json.loads(text.strip())
+
+
+def _generate_response(messages):
+    kwargs = {
+        "model": MODEL,
+        "messages": messages,
+        "response_format": {"type": "json_object"},
+        # gpt-oss is a reasoning model: its hidden reasoning tokens count
+        # against this limit, so it needs generous headroom or the JSON
+        # gets cut off mid-way.
+        "max_completion_tokens": 8000,
+    }
+
+    if "gpt-oss" in MODEL:
+        kwargs["reasoning_effort"] = "low"
+
+    response = _get_client().chat.completions.create(**kwargs)
+    choice = response.choices[0]
+    text = choice.message.content
+
+    if not text:
+        if choice.finish_reason == "length":
+            raise ValueError("The AI ran out of tokens before finishing its answer.")
+        raise ValueError("The AI returned an empty response.")
 
     try:
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=[
-                {
-                    "role": "system",
-                    "content": SYSTEM_PROMPT
-                },
+        return _parse_json(text)
+    except json.JSONDecodeError as error:
+        if choice.finish_reason == "length":
+            raise ValueError("The AI response was cut off before the JSON was complete.") from error
+        raise ValueError(f"The AI returned invalid JSON: {error}") from error
+
+
+def analyze_decision(decision, historical_memories):
+    user_prompt = f"""
+PROPOSED BUSINESS DECISION:
+
+{json.dumps(decision, indent=2)}
+
+HISTORICAL MEMORIES:
+
+{json.dumps(historical_memories, indent=2)}
+
+Analyse this proposed decision using the supplied memories.
+Return the complete JSON structure requested in the system prompt.
+"""
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    try:
+        try:
+            result = _generate_response(messages)
+            return validate_result(result)
+
+        except ValueError as first_error:
+            logger.warning("AI response failed validation, retrying: %s", first_error)
+
+            repair_messages = messages + [
                 {
                     "role": "user",
-                    "content": user_prompt
+                    "content": f"""
+Your previous JSON response was unusable.
+
+Problem:
+{first_error}
+
+Return the COMPLETE JSON object again.
+
+Requirements:
+- Include every required field.
+- Include a meaningful recommendation.
+- Include exactly three complete scenarios.
+- Do not invent historical facts, financial figures,
+  business resources or numerical targets.
+- If information is insufficient, explicitly say so.
+- Keep hypothetical suggestions clearly labelled.
+- Return valid JSON only.
+""",
                 }
-            ],
-            response_format={"type": "json_object"},
-            max_completion_tokens=2000
-        )
+            ]
 
-        result_text = response.choices[0].message.content
+            return validate_result(_generate_response(repair_messages))
 
-        if not result_text:
-            raise ValueError("The AI returned an empty response.")
-
-        result = json.loads(result_text)
-
-        required_keys = [
-            "historical_evidence",
-            "similarities_and_differences",
-            "risks",
-            "scenarios",
-            "recommendation",
-            "assumptions",
-            "missing_information",
-            "confidence_level",
-            "confidence_reason",
-            "limitations"
-            
-        ]
-
-        for key in required_keys:
-            if key not in result:
-                raise ValueError(f"Missing output field: {key}")
-
-        if not isinstance(result["scenarios"], list):
-            raise ValueError("Scenarios must be a list.")
-
-        if len(result["scenarios"]) != 3:
-            raise ValueError("AI must return exactly three scenarios.")
-
-        return result
-
+    except AnalysisError:
+        raise
     except Exception as error:
-        raise RuntimeError(
-            f"AI analysis failed: {error}"
-        ) from error
+        raise AnalysisError(f"AI analysis failed: {error}") from error

@@ -1,6 +1,4 @@
 
-const API_URL = "http://127.0.0.1:8000";
-
 // ---------- Helpers ----------
 
 function showMessage(element, text, isError = false) {
@@ -38,11 +36,12 @@ function formatDecision(item) {
         id: item.id,
         title: item.title || item.decision_text || item.decision || "Untitled decision",
         date: item.date || item.decision_date || "Unknown",
-        status: outcome.trim() ? "Completed" : "Pending Outcome",
+        status: item.status || (outcome.trim() ? "Completed" : "Pending Outcome"),
         outcome: outcome,
         context: item.context || "",
-        risks: item.risks || null,
-        lessons: item.lessons || null
+        risks: Array.isArray(item.risks) ? item.risks : [],
+        lessons: item.lessons_learned || "",
+        regret: item.regret_score
     };
 }
 
@@ -93,6 +92,13 @@ function createDecisionCard(decision) {
 
     card.appendChild(outcome);
 
+    if (decision.regret !== null && decision.regret !== undefined) {
+        const regret = document.createElement("div");
+        regret.className = "decision-meta";
+        regret.textContent = `Regret score: ${decision.regret}/10`;
+        card.appendChild(regret);
+    }
+
     return card;
 }
 
@@ -118,19 +124,22 @@ function renderDecisions(list, container) {
 // ---------- Update dashboard statistics ----------
 
 function updateStats(list) {
-    const total = list.length;
-
     const withOutcomes = list.filter(
         decision => decision.outcome.trim() !== ""
     ).length;
 
-    document.getElementById("stat-total").textContent = total;
-    document.getElementById("stat-outcomes").textContent = withOutcomes;
+    const risks = list.reduce(
+        (sum, decision) => sum + decision.risks.length, 0
+    );
 
-    // The current GET /decisions endpoint does not return
-    // historical risk and lesson counts.
-    document.getElementById("stat-risks").textContent = "—";
-    document.getElementById("stat-lessons").textContent = "—";
+    const lessons = list.filter(
+        decision => decision.lessons.trim() !== ""
+    ).length;
+
+    document.getElementById("stat-total").textContent = list.length;
+    document.getElementById("stat-outcomes").textContent = withOutcomes;
+    document.getElementById("stat-risks").textContent = risks;
+    document.getElementById("stat-lessons").textContent = lessons;
 }
 
 

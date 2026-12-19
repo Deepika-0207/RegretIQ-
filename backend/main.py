@@ -1,50 +1,54 @@
+import logging
+from pathlib import Path
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from typing import Optional
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
 
-# Database functions
+from backend.ai_analysis import AnalysisError, analyze_decision
 from backend.database import (
-    save_decision,
-    get_decisions,
     get_decision,
-    save_outcome
+    get_decisions,
+    save_analysis,
+    save_decision,
+    save_outcome,
 )
+from backend.hindsight_memory import retrieve_memories, store_experience
 
-# Hindsight memory functions
-from backend.hindsight_memory import (
-    retrieve_memories,
-    store_experience
-)
+logger = logging.getLogger("regretlab")
 
-# Groq AI analysis
-from backend.ai_analysis import analyze_decision
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
+app = FastAPI(title="RegretLab API")
 
-app = FastAPI(title="RegretIQ API")
-
-# CORS configuration
+# Allow the frontend from localhost / 127.0.0.1 on ANY port
+# (Live Server, python -m http.server, the built-in /app route, ...).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500",
-        "http://127.0.0.1:5501",
-        "http://localhost:5501"
-    ],
-    allow_credentials=True,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# Request models
+# ---------- Request models ----------
+
 class DecisionRequest(BaseModel):
     decision: str
     context: Optional[str] = None
     options: Optional[list[str]] = None
+    decision_id: Optional[int] = None  # lets /analyze attach the result to a saved decision
 
+    @field_validator("decision")
+    @classmethod
+    def decision_not_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Decision text is required")
+        return value
 
 
 class OutcomeRequest(BaseModel):
@@ -56,169 +60,151 @@ class OutcomeRequest(BaseModel):
     went_wrong: Optional[str] = None
     lessons_learned: Optional[str] = None
     notes: Optional[str] = None
+    regret_score: Optional[float] = Field(default=None, ge=0, le=10)
 
 
-# Health check
+# ---------- Routes ----------
+
 @app.get("/health")
 def health():
-    return {
-        "status": "running",
-        "message": "RegretIQ Backend is working"
-    }
+    return {"status": "running", "message": "RegretLab backend is working"}
 
 
-# Get all decisions
 @app.get("/decisions")
 def get_all_decisions():
     try:
-        decisions = get_decisions()
-        return {
-            "success": True,
-            "decisions": decisions
-        }
+        return {"success": True, "decisions": get_decisions()}
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Database error: {str(e)}"
-        )
+        logger.exception("Could not load decisions")
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
-# Save a decision
 @app.post("/decisions")
 def create_decision(request: DecisionRequest):
     try:
         result = save_decision(request.model_dump())
-
         return {
             "success": True,
             "message": "Decision saved successfully",
-            "data": result
+            "data": result,
         }
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Unable to save decision: {str(e)}"
-        )
+        logger.exception("Could not save decision")
+        raise HTTPException(status_code=500, detail=f"Unable to save decision: {e}")
 
 
-# Analyze a decision using Hindsight + Groq
 @app.post("/analyze")
 def analyze(request: DecisionRequest):
+    """Recall similar past experiences (Hindsight), then analyse with Groq."""
+    memory_query = (
+        f"Business decision: {request.decision}\n"
+        f"Context: {request.context or 'Not provided'}\n"
+        f"Available options: {request.options or []}"
+    )
+
+    # Memory is a bonus, not a requirement: if Hindsight is down or not
+    # configured, still produce an analysis (the AI is told no history exists).
+    memories, memory_warning = [], None
     try:
-        # Build a query using the decision details
-        memory_query = f"""
-        Business decision: {request.decision}
-        Context: {request.context or 'Not provided'}
-        Available options: {request.options or []}
-        """
-
-        # Retrieve relevant past experiences
         memories = retrieve_memories(memory_query)
-
-        # Send decision and memories to Groq
-        result = analyze_decision(
-            request.model_dump(),
-            memories
-        )
-
-        return {
-            "success": True,
-            "memories_used": memories,
-            "analysis": result
-        }
-
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"AI analysis failed: {str(e)}"
-        )
+        logger.warning("Hindsight recall failed: %s", e)
+        memory_warning = f"Past experiences could not be loaded: {e}"
 
+    decision_for_ai = request.model_dump(exclude={"decision_id"}, exclude_none=True)
 
-# Submit actual outcome
+    try:
+        analysis = analyze_decision(decision_for_ai, memories)
+    except AnalysisError as e:
+        logger.error("AI analysis failed: %s", e)
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        logger.exception("Unexpected analysis error")
+        raise HTTPException(status_code=500, detail=f"AI analysis failed: {e}")
+
+    if request.decision_id is not None:
+        try:
+            save_analysis(request.decision_id, analysis, memories)
+        except Exception:
+            logger.exception("Could not store analysis for decision %s", request.decision_id)
+
+    return {
+        "success": True,
+        "memories_used": memories,
+        "memory_warning": memory_warning,
+        "analysis": analysis,
+    }
+
 
 @app.post("/outcomes")
 def submit_outcome(request: OutcomeRequest):
+    decision = get_decision(request.decision_id)
+
+    if decision is None:
+        raise HTTPException(status_code=404, detail="Decision not found")
+
+    actual_outcome = (request.actual_outcome or request.outcome or "").strip()
+
+    if not actual_outcome:
+        raise HTTPException(status_code=400, detail="Actual outcome is required")
+
+    outcome_data = request.model_dump()
+    outcome_data["actual_outcome"] = actual_outcome
+
     try:
-        decision = get_decision(request.decision_id)
-
-        if decision is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Decision not found"
-            )
-
-        actual_outcome = (
-            request.actual_outcome
-            or request.outcome
-        )
-
-        if not actual_outcome or not actual_outcome.strip():
-            raise HTTPException(
-                status_code=400,
-                detail="Actual outcome is required"
-            )
-
-        outcome_data = request.model_dump()
-        outcome_data["actual_outcome"] = actual_outcome
-
-        # Save structured outcome in SQLite
         saved_outcome = save_outcome(outcome_data)
+    except Exception as e:
+        logger.exception("Could not save outcome")
+        raise HTTPException(status_code=500, detail=f"Unable to submit outcome: {e}")
 
-        decision_description = (
-            decision.get("decision_text")
-            or decision.get("decision")
-            or str(decision)
-        )
+    regret = (
+        f"{request.regret_score}/10" if request.regret_score is not None else "Not recorded"
+    )
 
-        # Build a structured business experience for Hindsight
-        experience_text = f"""
-Business decision: {decision_description}
+    experience_text = f"""
+Business decision: {decision["decision_text"]}
 
-Actual action taken: {request.actual_action or 'Not separately recorded'}
+Context: {decision.get("context") or "Not recorded"}
+
+Actual action taken: {request.actual_action or "Not separately recorded"}
 
 Actual outcome: {actual_outcome}
 
-What went well: {request.went_well or 'Not recorded'}
+What went well: {request.went_well or "Not recorded"}
 
-What went wrong: {request.went_wrong or 'Not recorded'}
+What went wrong: {request.went_wrong or "Not recorded"}
 
-Lessons learned: {request.lessons_learned or 'Not recorded'}
+Lessons learned: {request.lessons_learned or "Not recorded"}
 
-Additional notes: {request.notes or 'None'}
+Regret score: {regret}
 
-Source: Recorded RegretIQ business outcome.
+Additional notes: {request.notes or "None"}
+
+Source: Recorded RegretLab business outcome.
 """
 
-        try:
-            store_experience(experience_text)
-            memory_saved = True
-            memory_message = "Experience stored in Hindsight."
+    try:
+        store_experience(experience_text)
+        memory_saved, memory_message = True, "Experience stored in Hindsight."
+    except Exception as memory_error:
+        logger.warning("Hindsight store failed: %s", memory_error)
+        memory_saved, memory_message = False, str(memory_error)
 
-        except Exception as memory_error:
-            memory_saved = False
-            memory_message = str(memory_error)
-
-        return {
-            "success": True,
-            "message": "Outcome saved in database.",
-            "outcome": saved_outcome,
-            "memory_saved": memory_saved,
-            "memory_message": memory_message
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Unable to submit outcome: {str(e)}"
-        )
-
-# Root route
-@app.get("/")
-def home():
     return {
-        "message": "Welcome to RegretIQ API",
-        "status": "active"
+        "success": True,
+        "message": "Outcome saved in database.",
+        "outcome": saved_outcome,
+        "memory_saved": memory_saved,
+        "memory_message": memory_message,
     }
+
+
+# ---------- Frontend (served by the backend, so no CORS or port juggling) ----------
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse(url="/app/")
+
+
+if FRONTEND_DIR.is_dir():
+    app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

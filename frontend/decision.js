@@ -1,6 +1,3 @@
-
-const API_URL = "http://127.0.0.1:8000";
-
 // Form elements
 const decisionForm = document.getElementById("decisionForm");
 const outcomeForm = document.getElementById("outcomeForm");
@@ -14,100 +11,79 @@ const resultsSection = document.getElementById("resultsSection");
 const historicalResults = document.getElementById("historicalResults");
 const riskResults = document.getElementById("riskResults");
 const recommendationResults = document.getElementById("recommendationResults");
-
 const scenarioContainer = document.querySelector(".scenario-container");
 
-// Keep track of the currently analysed decision
-let currentDecisionId = null;
+// Remember what was already saved, so retrying after a failed analysis
+// does not create a duplicate decision.
+let lastSaved = { key: null, id: null };
 
 
-// Helper: create a text element safely
+// ---------- Helpers ----------
+
 function createTextElement(tag, text) {
     const element = document.createElement(tag);
     element.textContent = text || "";
     return element;
 }
 
+function itemToText(item) {
+    return typeof item === "string" ? item : JSON.stringify(item);
+}
 
-// Helper: display a list of results
+// Show an array as a bullet list (or an empty message)
 function displayList(container, items, emptyMessage) {
     container.replaceChildren();
 
     if (!items || items.length === 0) {
-        container.appendChild(
-            createTextElement("p", emptyMessage)
-        );
+        container.appendChild(createTextElement("p", emptyMessage));
         return;
     }
 
     const list = document.createElement("ul");
-
-    items.forEach(item => {
-        const li = document.createElement("li");
-        li.textContent = typeof item === "string"
-            ? item
-            : JSON.stringify(item);
-
-        list.appendChild(li);
-    });
-
+    items.forEach(item => list.appendChild(createTextElement("li", itemToText(item))));
     container.appendChild(list);
 }
 
-
-// Helper: display a heading and paragraph
+// Heading + paragraph, or heading + bullet list when given an array
 function addSection(container, heading, content) {
-    const title = createTextElement("h4", heading);
-    const paragraph = createTextElement("p", content || "Not provided.");
+    container.appendChild(createTextElement("h4", heading));
 
-    container.appendChild(title);
-    container.appendChild(paragraph);
+    if (Array.isArray(content)) {
+        const holder = document.createElement("div");
+        displayList(holder, content, "Not provided.");
+        container.appendChild(holder);
+    } else {
+        container.appendChild(createTextElement("p", content || "Not provided."));
+    }
+}
+
+// Read a JSON response without crashing if the server sent HTML/plain text
+async function readJson(response) {
+    try {
+        return await response.json();
+    } catch {
+        return {};
+    }
+}
+
+// FastAPI validation errors come back as a list; turn them into text
+function errorText(data, fallback) {
+    if (!data || !data.detail) return fallback;
+    if (typeof data.detail === "string") return data.detail;
+    if (Array.isArray(data.detail)) {
+        return data.detail.map(d => d.msg || JSON.stringify(d)).join("; ");
+    }
+    return fallback;
 }
 
 
-// Helper: get decision ID from backend
-async function getSavedDecisionId(savedData, decisionText) {
+// ---------- Rendering ----------
 
-    const possibleId =
-        savedData?.id ??
-        savedData?.decision_id ??
-        savedData?.data?.id;
-
-    if (possibleId !== undefined && possibleId !== null) {
-        return possibleId;
-    }
-
-    // Fallback: find the newly saved decision
-    const response = await fetch(`${API_URL}/decisions`);
-
-    if (!response.ok) {
-        throw new Error("Decision saved, but its ID could not be retrieved.");
-    }
-
-    const data = await response.json();
-
-    const matchingDecisions = (data.decisions || [])
-        .filter(item =>
-            (item.decision_text || item.decision) === decisionText
-        )
-        .sort((a, b) => b.id - a.id);
-
-    if (matchingDecisions.length === 0) {
-        throw new Error("Decision was saved, but no matching ID was found.");
-    }
-
-    return matchingDecisions[0].id;
-}
-
-
-// Display AI-generated scenarios
 function displayScenarios(scenarios) {
     scenarioContainer.replaceChildren();
 
     if (!scenarios || scenarios.length === 0) {
-        scenarioContainer.appendChild(
-            createTextElement("p", "No scenarios were generated.")
-        );
+        scenarioContainer.appendChild(createTextElement("p", "No scenarios were generated."));
         return;
     }
 
@@ -115,10 +91,7 @@ function displayScenarios(scenarios) {
         const card = document.createElement("div");
         card.className = "scenario-card";
 
-        card.appendChild(
-            createTextElement("h4", scenario.name || `Scenario ${index + 1}`)
-        );
-
+        card.appendChild(createTextElement("h4", scenario.name || `Scenario ${index + 1}`));
         addSection(card, "Approach", scenario.description);
         addSection(card, "Possible Outcome", scenario.possible_outcome);
 
@@ -126,118 +99,61 @@ function displayScenarios(scenarios) {
     });
 }
 
+function displayAnalysis(analysis, memories, memoryWarning) {
+    const evidence = (analysis.historical_evidence && analysis.historical_evidence.length)
+        ? analysis.historical_evidence
+        : memories;
 
-// Display the complete AI analysis
-function displayAnalysis(analysis, memories) {
-
-    // Historical experiences
     displayList(
         historicalResults,
-        analysis.historical_evidence || memories,
-        "No relevant historical experiences found."
+        evidence,
+        memoryWarning || "No relevant historical experiences found."
     );
 
-    // Risks
-    displayList(
-        riskResults,
-        analysis.risks,
-        "No specific risks identified."
-    );
-
-    // Scenarios
+    displayList(riskResults, analysis.risks, "No specific risks identified.");
     displayScenarios(analysis.scenarios);
 
-    // Recommendation
     recommendationResults.replaceChildren();
+    addSection(recommendationResults, "Suggested Approach", analysis.recommendation);
+    addSection(recommendationResults, "Reasoning", analysis.confidence_reason);
+    addSection(recommendationResults, "Important Assumptions", analysis.assumptions);
+    addSection(recommendationResults, "Confidence Level", analysis.confidence_level);
 
-    addSection(
-        recommendationResults,
-        "Suggested Approach",
-        analysis.recommendation
-    );
-
-    addSection(
-        recommendationResults,
-        "Reasoning",
-        analysis.confidence_reason
-    );
-
-    addSection(
-        recommendationResults,
-        "Important Assumptions",
-        (analysis.assumptions || []).join("\n")
-    );
-
-    addSection(
-        recommendationResults,
-        "Confidence Level",
-        analysis.confidence_level
-    );
-
-    if (analysis.missing_information?.length) {
-        const missing = analysis.missing_information
-            .map(item => `• ${item}`)
-            .join("\n");
-
-        addSection(
-            recommendationResults,
-            "Information Still Needed",
-            missing
-        );
+    if (analysis.missing_information && analysis.missing_information.length) {
+        addSection(recommendationResults, "Information Still Needed", analysis.missing_information);
     }
 
-    if (analysis.similarities_and_differences?.length) {
-        addSection(
-            recommendationResults,
-            "Historical Comparison",
-            analysis.similarities_and_differences.join("\n")
-        );
+    if (analysis.similarities_and_differences && analysis.similarities_and_differences.length) {
+        addSection(recommendationResults, "Historical Comparison", analysis.similarities_and_differences);
     }
 
-    if (analysis.limitations?.length) {
-        addSection(
-            recommendationResults,
-            "Limitations",
-            analysis.limitations.join("\n")
-        );
+    if (analysis.limitations && analysis.limitations.length) {
+        addSection(recommendationResults, "Limitations", analysis.limitations);
     }
 
-    resultsSection.scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-    });
+    resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 
-// STEP 1: Submit and analyse a decision
-decisionForm.addEventListener("submit", async function(event) {
+// ---------- STEP 1: Save and analyse a decision ----------
 
+decisionForm.addEventListener("submit", async function (event) {
     event.preventDefault();
 
     errorMessage.textContent = "";
     loadingMessage.hidden = false;
-    loadingMessage.textContent = "Saving and analysing your decision...";
+    loadingMessage.textContent = "Saving and analysing your decision... this can take up to a minute.";
 
-    const submitButton = decisionForm.querySelector(
-        'button[type="submit"]'
-    );
-
+    const submitButton = decisionForm.querySelector('button[type="submit"]');
     submitButton.disabled = true;
 
-    const decision = document.getElementById("businessDecision")
-        .value.trim();
+    const value = id => document.getElementById(id).value.trim();
 
-    const objective = document.getElementById("businessObjective")
-        .value.trim();
-
-    const timeHorizon = document.getElementById("timeHorizon")
-        .value.trim();
-
-    const situation = document.getElementById("currentSituation")
-        .value.trim();
-
-    const benefit = document.getElementById("expectedBenefit")
-        .value.trim();
+    const decision = value("businessDecision");
+    const objective = value("businessObjective");
+    const timeHorizon = value("timeHorizon");
+    const situation = value("currentSituation");
+    const benefit = value("expectedBenefit");
 
     if (!decision || !objective || !timeHorizon || !situation || !benefit) {
         errorMessage.textContent = "Please fill in all required fields.";
@@ -246,119 +162,95 @@ decisionForm.addEventListener("submit", async function(event) {
         return;
     }
 
-    // Map all five frontend fields to the backend model
     const decisionData = {
         decision: decision,
-        context: `
-Business objective: ${objective}
-
-Time horizon: ${timeHorizon}
-
-Current situation: ${situation}
-
-Expected benefit: ${benefit}
-        `.trim()
+        context: [
+            `Business objective: ${objective}`,
+            `Time horizon: ${timeHorizon}`,
+            `Current situation: ${situation}`,
+            `Expected benefit: ${benefit}`
+        ].join("\n\n")
     };
 
+    const key = JSON.stringify(decisionData);
+
     try {
+        // 1) Save in SQLite (skipped if this exact decision was already saved)
+        if (lastSaved.key !== key) {
+            const saveResponse = await fetch(`${API_URL}/decisions`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(decisionData)
+            });
 
-        // First: save decision in SQLite
-        const saveResponse = await fetch(`${API_URL}/decisions`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(decisionData)
-        });
+            const savedData = await readJson(saveResponse);
 
-        const savedData = await saveResponse.json();
+            if (!saveResponse.ok || !savedData.success) {
+                throw new Error(errorText(savedData, "Could not save the decision."));
+            }
 
-        if (!saveResponse.ok || !savedData.success) {
-            throw new Error(
-                savedData.detail || "Could not save the decision."
-            );
+            lastSaved = { key: key, id: savedData.data.id };
         }
 
-        // Retrieve saved decision ID
-        currentDecisionId = await getSavedDecisionId(
-            savedData.data,
-            decision
-        );
+        document.getElementById("decisionId").value = lastSaved.id;
 
-        document.getElementById("decisionId").value = currentDecisionId;
-
-        // Second: send decision to Hindsight + Groq
+        // 2) Recall memories + AI analysis (result is stored on the decision)
         const analysisResponse = await fetch(`${API_URL}/analyze`, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(decisionData)
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...decisionData, decision_id: lastSaved.id })
         });
 
-        const analysisData = await analysisResponse.json();
+        const analysisData = await readJson(analysisResponse);
 
         if (!analysisResponse.ok || !analysisData.success) {
-            throw new Error(
-                analysisData.detail || "AI analysis failed."
-            );
+            throw new Error(errorText(analysisData, "AI analysis failed."));
         }
 
-        // Third: display AI results
+        // 3) Show results
         displayAnalysis(
             analysisData.analysis,
-            analysisData.memories_used || []
+            analysisData.memories_used || [],
+            analysisData.memory_warning
         );
 
-        loadingMessage.textContent = "Analysis completed successfully.";
+        loadingMessage.textContent = analysisData.memory_warning
+            ? "Analysis completed, but without past experiences (memory was unavailable)."
+            : "Analysis completed successfully.";
 
     } catch (error) {
-
         console.error("Decision analysis error:", error);
 
-        errorMessage.textContent = error.message;
+        errorMessage.textContent = (error instanceof TypeError)
+            ? "Cannot reach the backend. Is it running on port 8000?"
+            : error.message;
 
-        loadingMessage.textContent =
-            "The decision may have been saved. Check the dashboard before retrying.";
+        loadingMessage.textContent = lastSaved.key === key
+            ? `Your decision was saved (ID ${lastSaved.id}). Press "Analyse Decision" again to retry the analysis.`
+            : "";
 
     } finally {
-
         submitButton.disabled = false;
     }
 });
 
 
-// STEP 2: Submit structured actual outcome
+// ---------- STEP 2: Record the actual outcome ----------
 
-outcomeForm.addEventListener("submit", async function(event) {
+outcomeForm.addEventListener("submit", async function (event) {
     event.preventDefault();
 
     outcomeMessage.textContent = "Saving actual outcome...";
 
-    const submitButton = outcomeForm.querySelector(
-        'button[type="submit"]'
-    );
-
+    const submitButton = outcomeForm.querySelector('button[type="submit"]');
     submitButton.disabled = true;
 
-    const decisionId = Number(
-        document.getElementById("decisionId").value
-    );
+    const value = id => document.getElementById(id).value.trim();
 
-    const actualAction = document.getElementById("actualAction")
-        .value.trim();
-
-    const actualOutcome = document.getElementById("actualOutcome")
-        .value.trim();
-
-    const wentWell = document.getElementById("wentWell")
-        .value.trim();
-
-    const wentWrong = document.getElementById("wentWrong")
-        .value.trim();
-
-    const lessonsLearned = document.getElementById("lessonsLearned")
-        .value.trim();
+    const decisionId = Number(document.getElementById("decisionId").value);
+    const actualAction = value("actualAction");
+    const actualOutcome = value("actualOutcome");
+    const regretRaw = value("regretScore");
 
     if (!Number.isInteger(decisionId) || decisionId <= 0) {
         outcomeMessage.textContent = "Please enter a valid decision ID.";
@@ -367,9 +259,7 @@ outcomeForm.addEventListener("submit", async function(event) {
     }
 
     if (!actualAction || !actualOutcome) {
-        outcomeMessage.textContent =
-            "Please describe the actual action and outcome.";
-
+        outcomeMessage.textContent = "Please describe the actual action and outcome.";
         submitButton.disabled = false;
         return;
     }
@@ -378,44 +268,40 @@ outcomeForm.addEventListener("submit", async function(event) {
         decision_id: decisionId,
         actual_action: actualAction,
         actual_outcome: actualOutcome,
-        went_well: wentWell,
-        went_wrong: wentWrong,
-        lessons_learned: lessonsLearned
+        went_well: value("wentWell"),
+        went_wrong: value("wentWrong"),
+        lessons_learned: value("lessonsLearned"),
+        regret_score: regretRaw === "" ? null : Number(regretRaw)
     };
 
     try {
         const response = await fetch(`${API_URL}/outcomes`, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify(outcomeData)
         });
 
-        const data = await response.json();
+        const data = await readJson(response);
 
         if (!response.ok || !data.success) {
-            throw new Error(
-                data.detail || "Could not save the outcome."
-            );
+            throw new Error(errorText(data, "Could not save the outcome."));
         }
 
-        if (data.memory_saved) {
-            outcomeMessage.textContent =
-                "Outcome saved successfully in SQLite and Hindsight!";
-        } else {
-            outcomeMessage.textContent =
-                "Outcome saved in SQLite, but Hindsight storage failed: " +
-                (data.memory_message || "Unknown error");
-        }
+        outcomeMessage.textContent = data.memory_saved
+            ? "Outcome saved and added to memory!"
+            : "Outcome saved, but it could not be added to memory: " +
+              (data.memory_message || "unknown error");
 
-        // Clear outcome fields but preserve the decision ID.
+        // Clear the fields but keep the decision ID
         outcomeForm.reset();
         document.getElementById("decisionId").value = decisionId;
 
     } catch (error) {
         console.error("Outcome submission error:", error);
-        outcomeMessage.textContent = error.message;
+
+        outcomeMessage.textContent = (error instanceof TypeError)
+            ? "Cannot reach the backend. Is it running on port 8000?"
+            : error.message;
 
     } finally {
         submitButton.disabled = false;
