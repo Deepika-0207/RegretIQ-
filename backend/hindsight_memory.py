@@ -63,16 +63,23 @@ def store_experience(content):
 
 
 # STEP 2: RETRIEVE BUSINESS MEMORIES
-def retrieve_memories(query):
+def retrieve_memories(query, limit=12):
     client, bank_id = _get_client()
 
     try:
-        result = client.recall(bank_id=bank_id, query=query)
+        result = client.recall(bank_id=bank_id, query=query, max_tokens=2000)
     except Exception as error:
         raise MemoryUnavailable(f"Could not recall memories: {error}") from error
 
-    return [memory.text for memory in (result.results or []) if memory.text]
+    seen, unique = set(), []
+    for memory in result.results or []:
+        text = (memory.text or "").strip()
+        key = text.split(" | ")[0].lower()  # ignore the "When/Involving" suffixes
+        if text and key not in seen:
+            seen.add(key)
+            unique.append(text)
 
+    return unique[:limit]
 
 # STEP 3: STORE DECISIONS AND THEIR OUTCOMES
 def store_decision_experience(
